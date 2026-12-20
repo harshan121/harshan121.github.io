@@ -284,7 +284,7 @@ tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-chi
 <p>Subnormal numbers use a leading 0 rather than the implicit leading 1 and keep the exponent at its minimum normal value, <span class="math">1−B</span>. This creates a gradual transition to zero, with constant absolute spacing and decreasing relative precision.</p>
 <div class="equation compact">x = (−1)<sup>s</sup> × <span class="frac"><span>f</span><span>2<sup>m</sup></span></span> × 2<sup>1−B</sup></div>
 <p>BF16 values in the table describe the encoding when subnormals are supported. Some hardware implementations flush subnormals to zero, so arithmetic behavior must be checked separately from the format.</p>
-<div class="next"><h3>Next: floating-point arithmetic in hardware</h3><p>We will build upon these equations to derive datapaths for multiplication, addition, normalization and rounding, before examining the optimizations implemented in our CCS numerical engine.</p></div>
+<div class="next"><h3>Next: floating-point arithmetic in hardware</h3><p>Build upon these equations to derive datapaths for multiplication, addition, normalization and rounding.</p><a class="button" href="floating-point-arithmetic.html">Read the next chapter →</a></div>
 </section>
 <section id="references" class="refs">
 <h2>References</h2><ol>
@@ -316,3 +316,4 @@ format.addEventListener('change',update);exp.addEventListener('input',update);up
 </script>
 </body>
 </html>
+

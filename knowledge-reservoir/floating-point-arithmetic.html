@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating-Point Arithmetic in Hardware | Harshan</title>
+<link rel="stylesheet" href="../assets/style.css"><link rel="stylesheet" href="../assets/knowledge-arithmetic.css"></head>
+<body><header><nav class="wrap" aria-label="Main navigation"><a class="brand" href="../index.html">Harshan<span style="color:var(--green)">.</span></a><div class="navlinks"><a href="../research.html">Research</a><a href="../projects.html">Projects</a><a href="../benchmarks.html">Benchmarks</a><a href="./" style="color:var(--green)">Knowledge Reservoir</a></div></nav></header>
+<main class="wrap"><div class="chapter-head"><a class="back" href="real-number-representation.html">← Real Number Representation in Hardware</a><h1>Floating-Point Arithmetic<br> in Hardware</h1><p class="lead">From the mathematical representation to integer datapaths for multiplication, addition and subtraction.</p></div>
+<div class="reader"><aside class="contents" aria-label="Chapter contents"><h2>In this chapter</h2><a href="#foundation">Notation and scope</a><a href="#multiplication">Multiplication</a><a href="#product">Significand product</a><a href="#multiply-normalization">Multiplication normalization</a><a href="#multiply-datapath">Multiplier architecture</a><a href="#addition">Addition and subtraction</a><a href="#alignment">Alignment and operand selection</a><a href="#add-normalization">Addition normalization</a><a href="#add-datapath">Adder architecture</a><a href="#rounding">Rounding</a><a href="#hardware">Reusable hardware blocks</a><a href="#references">References</a></aside>
+<article class="chapter">
+<section id="foundation"><h2>From representation to computation</h2>
+<p>In the <a class="inline" href="real-number-representation.html">previous chapter</a> we derived the representation of a finite normal floating-point number:</p>
+<div class="equation emph">x = <span class="sign">(−1)<sup>s</sup></span> × <span class="significand">A</span> × <span class="exponent">2<sup>E−B</sup></span>, &nbsp; A = 1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span></div>
+<p>For FP32, the stored exponent E has 8 bits, the bias B is 127, and the fraction width m is 23. The significand A is the real value represented by its stored fraction and implicit leading 1.</p>
+<div class="scope"><strong>Scope:</strong> Reference, unoptimized datapaths for finite normal operands and results, with round-to-nearest, ties-to-even (RNE). An IEEE-compliant FPU also needs subnormal, zero, overflow, infinity, NaN and exception handling. These diagrams establish the arithmetic foundation, not a claim about the implemented CCS RTL.</div>
+</section>
+<section id="multiplication"><h2>1. Floating-point multiplication</h2>
+<p>Let x = (−1)<sup>s₁</sup>A₁2<sup>E₁−B</sup> and y = (−1)<sup>s₂</sup>A₂2<sup>E₂−B</sup>. Their product separates into three independent computations.</p>
+<h3>Sign — one XOR</h3><div class="equation small"><span class="sign">s₃ = s₁ ⊕ s₂</span></div>
+<p>Equal signs produce a positive result; different signs produce a negative result. One XOR gate computes the sign.</p>
+<h3>Exponent — addition and bias correction</h3>
+<p>Both stored exponents contain the bias. Add their actual exponents, then encode the result with one bias:</p>
+<div class="equation small">M<sub>base</sub> = (E₁ − B) + (E₂ − B)</div>
+<div class="equation emph"><span class="exponent">E<sub>base</sub> = M<sub>base</sub> + B = E₁ + E₂ − B</span></div>
+<p>For FP32, B = 127. Use widened signed arithmetic internally, because exponent overflow and underflow must be detected before packing into 8 bits.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#add">Integer adder →</a><a class="pill-link" href="integer-arithmetic-hardware.html#subtract">Subtractor →</a>
+<h3 id="product">Significand — why restore the hidden bit?</h3>
+<p>Can we simply use the most significant stored fraction bit as the leading 1? <strong>No.</strong> The stored fraction f represents a value in [0,1), and its MSB has the weight 2<sup>−1</sup>; it is neither the implicit leading bit nor guaranteed to be 1. For example, 1.0 has f = 0, yet its significand is 1.0. Multiplying the stored fractions alone would incorrectly produce zero.</p>
+<div class="equation small">A = 1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span> = <span class="frac"><span>2<sup>m</sup> + f</span><span>2<sup>m</sup></span></span> = <span class="frac"><span>I</span><span>2<sup>m</sup></span></span></div>
+<div class="equation emph"><span class="significand">I = 2<sup>m</sup> + f</span></div>
+<p>For FP32, I = 2<sup>23</sup> + f. Adding 2<sup>23</sup> sets bit 23 without affecting f[22:0]. This is a concatenation, not an extra adder.</p>
+<figure class="figure"><h3>Restore the implicit leading 1</h3><div class="bit-layout" role="img" aria-label="The stored fraction has 23 bits, restored integer significand contains a leading 1 at bit 23 and the same 23 fraction bits."><span class="bit-label">f</span><div class="bits"><span class="blank-bit"></span><span class="fraction-field">f[22:0] · 23 bits</span></div><span class="bit-label">I</span><div class="bits"><span class="hidden-bit">1</span><span class="fraction-field">f[22:0] · 23 bits</span></div></div><figcaption>The leading 1 contributes 2<sup>23</sup>. The remaining 23 bits are copied unchanged. A normal significand has 24 bits of precision.</figcaption></figure>
+<pre class="code">I1 = {1'b1, f1};
+I2 = {1'b1, f2};
+P  = I1 * I2;  // 24 × 24 → 48 bits</pre>
+<p>Since A₁ = I₁/2<sup>23</sup> and A₂ = I₂/2<sup>23</sup>:</p>
+<div class="equation emph">A₁A₂ = <span class="frac"><span>I₁I₂</span><span>2<sup>46</sup></span></span> = <span class="frac"><span>P</span><span>2<sup>46</sup></span></span></div>
+<p>Hardware computes the unsigned integer product P. The binary-point position is implicit; no physical divider is used. The reference structure is an unsigned partial-product generator followed by summation/reduction to the full 48-bit product. We will examine the exact multiplier topology and pipeline used in our own RTL separately.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#multiply">Integer multiplication →</a>
+<h3 id="multiply-normalization">Normalize the 48-bit product</h3>
+<p>Both normal significands lie in [1,2), so their product lies in [1,4). If the product is at least 2, divide the significand by two and increment the exponent; otherwise leave both unchanged. Define k as the normalization decision.</p>
+<div class="equation small">k = 1 if A₁A₂ ≥ 2; otherwise k = 0</div>
+<p>Because P represents A₁A₂ × 2<sup>46</sup>, A₁A₂ ≥ 2 exactly when P ≥ 2<sup>47</sup>. This is the highest bit of the 48-bit product.</p>
+<div class="equation emph">k = P[47], &nbsp; E₃ = E<sub>base</sub> + k</div>
+<p>To express the normalized significand again with the original scale 2<sup>−23</sup>:</p>
+<div class="equation small">A₃ = <span class="frac"><span>P</span><span>2<sup>46+k</sup></span></span>, &nbsp; I<sub>exact</sub> = A₃ × 2<sup>23</sup> = <span class="frac"><span>P</span><span>2<sup>23+k</sup></span></span></div>
+<p>The exact scaled result may have a fractional remainder. We select the integer part Q and preserve the remainder for rounding.</p>
+<div class="equation emph">Q = ⌊P / 2<sup>23+k</sup>⌋ = P &gt;&gt; (23 + k)</div>
+<p>In general, the divisor is 2<sup>m</sup> when k = 0 and 2<sup>m+1</sup> when k = 1. Here m is the fraction width, not the bias B. Since the shift is either 23 or 24, a multiplexer can select the appropriate slices instead of using a general variable shifter.</p>
+<div class="table-scroll"><table><thead><tr><th>Decision</th><th>Retained Q (24 bits)</th><th>Guard G</th><th>Round R</th><th>Sticky S</th></tr></thead><tbody><tr><th>k = 0</th><td>P[46:23]</td><td>P[22]</td><td>P[21]</td><td>OR(P[20:0])</td></tr><tr><th>k = 1</th><td>P[47:24]</td><td>P[23]</td><td>P[22]</td><td>OR(P[21:0])</td></tr></tbody></table></div>
+<pre class="code">k = P[47];
+Q = k ? P[47:24] : P[46:23];   // before rounding
+E = E1 + E2 - B + k;</pre>
+<p>Q has the implicit leading bit restored. <a class="inline" href="#rounding">Rounding</a> may change Q, including producing another carry that adjusts the exponent. The final stored fraction is the lower 23 bits of the final normalized significand.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#shift">Binary shift →</a>
+<h3>Two worked FP32 examples</h3>
+<div class="table-scroll"><table><thead><tr><th>Operation</th><th>1.5 × 1.75</th><th>−3 × 0.625</th></tr></thead><tbody>
+<tr><th>Sign s₁ ⊕ s₂</th><td>0</td><td>1</td></tr><tr><th>E₁, E₂</th><td>127, 127</td><td>128, 126</td></tr><tr><th>E<sub>base</sub></th><td>127</td><td>127</td></tr><tr><th>A₁ × A₂ = P/2<sup>46</sup></th><td>2.625</td><td>1.875</td></tr><tr><th>k</th><td>1</td><td>0</td></tr><tr><th>Normalized A₃</th><td>1.3125</td><td>1.875</td></tr><tr><th>E₃</th><td>128</td><td>127</td></tr><tr><th>Result (exact)</th><td>2.625</td><td>−1.875</td></tr></tbody></table></div>
+<figure class="figure" id="multiply-datapath"><h3>Reference FP32 multiplier datapath</h3>
+<div class="legend"><span><i style="background:var(--sign)"></i>Sign</span><span><i style="background:var(--exponent)"></i>Exponent</span><span><i style="background:var(--significand)"></i>Significand</span></div>
+<div class="diagram" aria-label="Multiplier architecture with parallel sign, exponent and significand lanes.">
+<div class="block shared">Operands x, y · unpack s, E, f</div><div class="flow-3"><span class="flow-arrow s">↓</span><span class="flow-arrow e">↓</span><span class="flow-arrow f">↓</span></div>
+<div class="row"><div class="block s">XOR<small>s₁ ⊕ s₂</small></div><a class="block e" href="integer-arithmetic-hardware.html#add">Exponent arithmetic<small>E₁ + E₂ − 127</small></a><div class="block f">Restore hidden 1<small>I₁, I₂ · 24 bits</small></div></div>
+<div class="flow-3"><span class="flow-arrow s">↓</span><span class="flow-arrow e">↓</span><span class="flow-arrow f">↓</span></div>
+<div class="row"><div class="block s">Sign s₃<small>Hold for packing</small></div><div class="block e">E<sub>base</sub><small>Hold for normalization</small></div><a class="block f" href="integer-arithmetic-hardware.html#multiply">24 × 24 multiplier<small>P[47:0]</small></a></div>
+<div class="flow-3"><span class="flow-arrow s">↓</span><span class="flow-arrow e">↓</span><span class="flow-arrow f">↓</span></div>
+<div class="row"><div class="block s">Sign s₃</div><div class="block e">E<sub>base</sub> + k<small>k from product MSB</small></div><div class="block f">MUX · k = P[47]<small>P[46:23] or P[47:24] + GRS</small></div></div>
+<div class="merge">↓ All three paths converge ↓</div><a class="block shared" href="#rounding">Round to FP32 precision<small>Handle rounding carry and exponent correction</small></a><div class="flow-arrow">↓</div><div class="block shared">Pack s₃ | E₃ | fraction<small>32-bit result</small></div>
+</div><figcaption>Sign, base exponent and integer multiplication can proceed in parallel. Product normalization controls both exponent adjustment and which significand bits are selected.</figcaption></figure>
+</section>
+<section id="addition"><h2>2. Floating-point addition and subtraction</h2>
+<p>Unlike multiplication, we cannot add significands until the operands have the same exponent. The following reference design uses a signed exponent difference to drive operand-selection multiplexers and alignment.</p>
+<h3>Restore the significands</h3><div class="equation small">I₁ = {1, f₁}, &nbsp; I₂ = {1, f₂}</div>
+<p>As in the multiplier, the implicit leading 1 is restored by wiring. I₁ and I₂ are 24-bit unsigned integers representing the magnitudes A₁ and A₂ at scale 2<sup>−23</sup>.</p>
+<h3 id="alignment">Subtract exponents and select operands</h3>
+<div class="equation emph">D = E₁ − E₂, &nbsp; c = D[8]</div>
+<p>The same bias is present in both stored exponents, so (E₁−B)−(E₂−B) = E₁−E₂. FP32 uses zero-extended 8-bit exponents and a signed 9-bit subtraction result. Its sign bit c tells us which exponent is greater or equal.</p>
+<div class="table-scroll"><table><thead><tr><th>c</th><th>Exponent relationship</th><th>I<sub>large</sub></th><th>I<sub>small</sub></th><th>E<sub>max</sub></th><th>d</th></tr></thead><tbody><tr><td>0</td><td>E₁ ≥ E₂</td><td>I₁</td><td>I₂</td><td>E₁</td><td>D</td></tr><tr><td>1</td><td>E₁ &lt; E₂</td><td>I₂</td><td>I₁</td><td>E₂</td><td>−D</td></tr></tbody></table></div>
+<p>The table orders by exponent. When D = 0, use a significand magnitude comparison to order the operands; this matters for subtraction and the result sign. Propagate signs with the selected operands. A single exponent subtraction provides the direction, the difference and the initial select signal.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#subtract">Subtraction →</a><a class="pill-link" href="integer-arithmetic-hardware.html#compare">Comparison →</a>
+<h3>Align the smaller-exponent operand</h3>
+<p>Let d = |D|. The smaller significand is shifted right by d to express both operands on the E<sub>max</sub> scale:</p>
+<div class="equation emph">A′<sub>small</sub> = A<sub>small</sub> / 2<sup>d</sup></div>
+<p>The hardware performs a variable logical right shift of the unsigned integer significand, retaining extra bits for rounding. A right-shift-with-sticky records whether any bits beyond retained extra precision were nonzero. We cannot simply discard those bits: even a very small term can affect rounding.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#shift">Variable shift / barrel shifter →</a>
+<h3>Add or subtract the aligned significands</h3>
+<p>For a floating-point addition, q = s₁ ⊕ s₂. For the instruction x−y, first invert the effective sign of y, then apply the same rule.</p>
+<div class="equation small">q = 0: add &nbsp; · &nbsp; q = 1: subtract</div>
+<p>After alignment, treat the significands as unsigned fixed-point integers U and V, with U the larger magnitude for subtraction. The shared integer datapath can perform both operations with two's complement:</p>
+<div class="equation emph">T = U + (V ⊕ q<sub>mask</sub>) + q</div>
+<p>Here q<sub>mask</sub> is q replicated over the arithmetic width, including any required extra precision bits. When q = 0 the expression reduces to U + V; when q = 1 it gives U − V. Use sufficient width to preserve the addition carry; the result sign follows the common sign for addition or the selected larger magnitude's sign for subtraction. Exact cancellation requires explicit zero handling.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#add">Integer adder →</a><a class="pill-link" href="integer-arithmetic-hardware.html#subtract">Shared adder/subtractor →</a>
+<h3>Example — align 6.5 and 1.25</h3>
+<div class="equation small">6.5 = 1.625 × 2<sup>2</sup>, &nbsp; 1.25 = 1.25 × 2<sup>0</sup></div>
+<p>E₁ = 129, E₂ = 127, D = 2, c = 0 and d = 2. Hence A′₂ = 1.25/4 = 0.3125.</p>
+<div class="pair"><div class="equation small">(1.625 + 0.3125) × 4 = 7.75</div><div class="equation small">(1.625 − 0.3125) × 4 = 5.25</div></div>
+<h3 id="add-normalization">Normalize the result</h3>
+<p>The unnormalized result is on the E<sub>max</sub> scale. Let A<sub>T</sub> denote its magnitude interpreted as a real significand (T with its fixed-point scale). There are three possibilities for a nonzero result:</p>
+<div class="table-scroll"><table><thead><tr><th>Magnitude A<sub>T</sub></th><th>Normalization</th><th>Stored exponent before rounding</th></tr></thead><tbody>
+<tr><td>2 ≤ A<sub>T</sub> &lt; 4</td><td>Shift right 1</td><td>E<sub>max</sub> + 1</td></tr><tr><td>1 ≤ A<sub>T</sub> &lt; 2</td><td>No shift</td><td>E<sub>max</sub></td></tr><tr><td>0 &lt; A<sub>T</sub> &lt; 1</td><td>Count leading zeros L; shift left L</td><td>E<sub>max</sub> − L</td></tr></tbody></table></div>
+<p>For example, 1.125 − 1.0 = 0.125. The significand 0.125 is normalized by shifting left three positions, producing 1.0 × 2<sup>−3</sup>. A leading-zero counter and variable left shifter handle the cancellation path. The shift must preserve the information needed for correctly rounded output; subnormal boundaries require separate handling.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#leading-zero">Leading-zero detection →</a><a class="pill-link" href="integer-arithmetic-hardware.html#shift">Normalization shifter →</a>
+<figure class="figure" id="add-datapath"><h3>Reference FP32 adder/subtractor datapath</h3><div class="diagram" aria-label="Adder architecture with exponent difference and significand restoration feeding multiplexers, alignment, add or subtract, normalization, rounding and packing.">
+<div class="block shared">Operands x, y · unpack s, E, f</div><div class="flow-arrow">↓</div>
+<div class="row"><a class="block e" href="integer-arithmetic-hardware.html#subtract">D = E₁ − E₂<small>9-bit signed result</small></a><div class="block f">Restore hidden 1<small>I₁, I₂ · 24 bits</small></div><div class="block s">Effective signs<small>Invert y sign for x−y</small></div></div><div class="flow-arrow">↓</div>
+<div class="row"><div class="block e">c = sign(D)<small>d = |D|</small></div><a class="block f" href="integer-arithmetic-hardware.html#compare">Operand selection MUXs<small>Compare significands if D = 0</small></a><div class="block s">q = s₁ ⊕ s₂<small>Signs follow selected operands</small></div></div>
+<div class="flow-arrow">↓</div><div class="row two"><div class="block f">Larger magnitude U<small>Keep on Emax scale</small></div><a class="block f" href="integer-arithmetic-hardware.html#shift">Align smaller V<small>Right shift by d, retain rounding information</small></a></div>
+<div class="merge">↓ U and aligned V, plus effective operation q ↓</div><a class="block shared" href="integer-arithmetic-hardware.html#add">Integer add/subtract<small>Preserve carry and extra precision</small></a><div class="flow-arrow">↓</div>
+<div class="row two"><div class="block e">Carry detection<small>Right shift 1, Emax + 1</small></div><a class="block f" href="integer-arithmetic-hardware.html#leading-zero">Leading-zero counter<small>Left shift L, Emax − L</small></a></div><div class="merge">↓ Select normalized or unchanged result ↓</div><a class="block shared" href="#rounding">Round normalized significand<small>Rounding carry can increment exponent</small></a><div class="flow-arrow">↓</div><div class="block shared">Pack sign | exponent | fraction<small>32-bit result</small></div>
+</div><figcaption>The exponent difference drives alignment; effective signs drive addition or subtraction. The exponent and sign are carried alongside the significand through normalization and rounding.</figcaption></figure>
+</section>
+<section id="rounding"><h2>3. Rounding in hardware</h2>
+<p>The final result needs 24 significant bits, including the hidden leading 1. Multiplication produces a 48-bit product; alignment in addition can introduce fractional bits below the target precision. Normalization determines which bits are retained. Rounding decides whether the retained significand must increase by one unit.</p>
+<figure class="figure"><h3>Retained precision and discarded information</h3><div class="rounding-bar" role="img" aria-label="24 retained bits followed by guard bit G, round bit R and sticky bit S which is the OR of lower bits."><span>24-bit Q · L = Q[0]</span><span>G</span><span>R</span><span>S</span></div><figcaption>G is the first bit below the retained precision; R is the next; S is the logical OR of all remaining discarded bits. L is the retained least significant bit.</figcaption></figure>
+<h3>Round to nearest, ties to even</h3>
+<p>For RNE, compare the discarded information with half an increment. A tie is resolved by selecting the retained result with an even least-significant bit.</p>
+<div class="equation emph">inc = G ∧ (R ∨ S ∨ L)</div>
+<div class="table-scroll"><table><thead><tr><th>G R S</th><th>Meaning</th><th>Increment?</th></tr></thead><tbody><tr><td>0 x x</td><td>Below halfway</td><td>No</td></tr><tr><td>1 0 0</td><td>Exactly halfway</td><td>Only if L = 1</td></tr><tr><td>1 0 1 / 1 1 x</td><td>Above halfway</td><td>Yes</td></tr></tbody></table></div>
+<p>The rounding hardware computes the increment bit using Boolean gates and adds it to Q with a widened incrementer. If rounding creates a carry out of the 24-bit significand, renormalize by one right shift and increment the exponent. Finally, drop the implicit leading 1 and store the fraction.</p>
+<div class="equation small">Q<sub>rounded</sub> = Q + inc</div>
+<p>For multiplication, the product slices above define G, R and S exactly. For addition, the alignment shifter must preserve discarded-bit information and normalization must update it so that G, R and S describe the final normalized result. The sticky indicator is a summary, not an ordinary exact fractional digit; a complete RTL must handle cancellation and shift-jam correctly rather than blindly truncating or shifting the sticky bit. Other rounding modes and exceptional operands are separate topics.</p>
+<a class="pill-link" href="integer-arithmetic-hardware.html#add">Incrementer / adder →</a><a class="pill-link" href="integer-arithmetic-hardware.html#shift">Shift and sticky →</a>
+</section>
+<section id="hardware"><h2>4. Reusable integer hardware blocks</h2>
+<p>These floating-point datapaths are composed of a small set of basic integer hardware operations. The linked chapter establishes the circuit interfaces; we will fill in the specific RTL architectures, analysis and timing results from our KReacher and CCS work after reviewing the sources.</p>
+<div class="linklist">
+<a href="integer-arithmetic-hardware.html#add"><span><strong>Integer addition</strong><small>Exponent arithmetic, significand sum, rounding increment</small></span><span>→</span></a>
+<a href="integer-arithmetic-hardware.html#subtract"><span><strong>Integer subtraction</strong><small>Exponent difference and significand subtraction</small></span><span>→</span></a>
+<a href="integer-arithmetic-hardware.html#multiply"><span><strong>Integer multiplication</strong><small>Full-width significand product</small></span><span>→</span></a>
+<a href="integer-arithmetic-hardware.html#shift"><span><strong>Binary shifting</strong><small>Alignment, normalization and sticky information</small></span><span>→</span></a>
+<a href="integer-arithmetic-hardware.html#compare"><span><strong>Comparison and leading-zero detection</strong><small>Operand ordering and cancellation</small></span><span>→</span></a></div>
+<p>Related project: <a class="inline" href="../projects/kreacher.html">KReacher RISC-V processor</a>. Our next step is to examine reference circuit timing and optimize the actual datapaths, not to attribute candidate techniques to unreviewed RTL.</p></section>
+<section id="references" class="refs"><h2>References</h2><ol>
+<li><a href="https://docs.oracle.com/cd/E19957-01/806-3568/ncg_math.html">Oracle Numerical Computation Guide — IEEE Arithmetic</a> (normal encoding and hidden leading bit).</li>
+<li><a href="https://www.jhauser.us/arithmetic/HardFloat.html">Berkeley HardFloat</a> (reference Verilog floating-point implementation and complete format handling).</li>
+<li><a href="https://researchcomputing.princeton.edu/sites/g/files/toruqf7796/files/documents/FloatingPoint_2022Winter.pdf">Princeton Research Computing — Floating-Point Arithmetic</a> (correct rounding and extra precision).</li>
+<li><a href="https://www.sciencedirect.com/topics/computer-science/point-multiplication">Ercegovac and Lang, Digital Arithmetic — Floating-Point Multiplication</a> (normalization and multiplier arithmetic).</li>
+</ol></section></article></div><footer><span>Knowledge Reservoir · Universal Computing</span><a href="./">Back to the Knowledge Reservoir ↗</a></footer></main></body></html>
