@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real Number Representation in Hardware | Harshan</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+:root{--sign:#e9bb86;--exponent:#8ebdf5;--fraction:#b7ef96}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+.chapter-head{padding:48px 0 34px;border-bottom:1px solid var(--line)}
+.chapter-head h1{max-width:900px;margin:18px 0 18px;font-size:clamp(38px,5.5vw,68px);line-height:1.04}
+.chapter-head p{margin:0;max-width:760px}
+.reader{display:grid;grid-template-columns:220px minmax(0,1fr);gap:54px;padding:36px 0 58px;align-items:start}
+.contents{position:sticky;top:24px;border-left:1px solid var(--line);padding-left:17px}
+.contents h2{color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px}
+.contents a{display:block;color:var(--muted);font-size:13px;margin:8px 0;line-height:1.5}
+.contents a:hover{color:var(--green)}
+.chapter{max-width:860px;min-width:0}
+.chapter section+section{margin-top:42px;padding-top:30px;border-top:1px solid var(--line)}
+.chapter h2{font-size:clamp(25px,3vw,34px);line-height:1.23;letter-spacing:-.04em;margin:0 0 14px;font-weight:620}
+.chapter h3{margin:26px 0 12px;font-size:21px;letter-spacing:-.025em}
+.chapter p,.chapter li{color:var(--muted);margin:10px 0;max-width:75ch}
+.chapter strong{color:var(--fg)}
+.math{font-family:Cambria,"Times New Roman",serif;color:var(--fg);font-size:1.1em}
+.equation{font-family:Cambria,"Times New Roman",serif;font-size:clamp(21px,3vw,32px);line-height:1.75;color:var(--fg);display:block;padding:19px 13px;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:18px 0;overflow-wrap:anywhere;text-align:center}
+.equation.emph{border-color:#4b6750;background:#16241b}
+.equation.compact{font-size:clamp(19px,2.4vw,25px)}
+.equation sup,.equation sub{font-size:.67em}
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;line-height:1.15;text-align:center;align-items:stretch}
+.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .25em .08em}
+.frac>span:last-child{padding:.08em .25em 0}
+.formula-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.formula-grid .equation{margin:0}
+.sign{color:var(--sign)}.exponent{color:var(--exponent)}.fraction{color:var(--fraction)}
+.figure{margin:22px 0;padding:22px;border:1px solid var(--line);border-radius:9px;background:#10161d}
+.figure h3{font-size:16px;margin:0 0 14px;letter-spacing:0;font-weight:650}
+.figure figcaption,.small{font-size:13px;color:var(--muted);line-height:1.6;margin-top:12px}
+.axis{display:flex;margin:38px 8px 32px;position:relative;min-width:0}
+.bin{position:relative;height:48px;border-bottom:1px solid currentColor;display:flex;align-items:flex-start;color:var(--fraction)}
+.bin:nth-child(2){color:var(--exponent)}
+.bin:nth-child(3){color:#e9bb86}
+.bin:first-child{flex:1}.bin:nth-child(2){flex:2}.bin:nth-child(3){flex:4}
+.tick{position:absolute;bottom:-4px;width:7px;height:7px;background:currentColor;border-radius:50%;transform:translateX(-50%)}
+.edge{position:absolute;bottom:-26px;left:0;transform:translateX(-50%);color:var(--fg);font:13px ui-monospace,monospace}
+.edge.end{left:100%}
+.binlabel{font-size:12px;line-height:1.3;text-align:center;width:100%;margin-top:0;font-weight:600}
+.axis .bin:first-child .binlabel{font-size:11px}
+.spacing-values{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.spacing-values div{border-top:1px solid var(--line);padding:10px 4px 0;text-align:center}
+.spacing-values strong{display:block;font:19px ui-monospace,monospace}
+.spacing-values span{font-size:12px;color:var(--muted)}
+.table-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:20px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:11px 15px;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{background:#19242a;color:var(--fg);font-weight:650}
+tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-child>*{border-bottom:0}
+.symbols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;margin:20px 0}
+.symbols div{display:grid;grid-template-columns:38px 1fr;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.symbols dt{font-family:Cambria,serif;font-size:21px;color:var(--fg)}
+.symbols dd{margin:0;color:var(--muted);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:15px;margin:12px 0;font-size:13px;color:var(--muted)}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.bar-scroll{overflow:auto;padding-bottom:5px}
+.bit-row{min-width:490px;margin:20px 0}
+.bit-info{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.bit-info strong{font-size:18px}
+.bit-info span{font:12px ui-monospace,monospace;color:var(--muted)}
+.bitbar{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;max-width:740px}
+.bitbar.half{width:50%;min-width:0;grid-template-columns:repeat(16,minmax(0,1fr))}
+.field{height:40px;border-radius:4px;display:grid;place-items:center;font:600 13px ui-monospace,monospace;white-space:nowrap}
+.field.s{background:#e9bb86;color:#332112;grid-column:span 1}
+.field.e{background:#8ebdf5;color:#142536}
+.field.f{background:#b7ef96;color:#182911}
+.field-label{color:var(--muted);font-size:12px;margin:6px 0 0}
+.bit-example{display:grid;grid-template-columns:1fr 8fr 23fr;gap:3px;min-width:430px;margin-top:15px}
+.bit-example code{font:clamp(12px,1.8vw,17px) ui-monospace,monospace;text-align:center;padding:11px 4px;letter-spacing:.055em;border-radius:4px;white-space:nowrap}
+.bit-example code:nth-child(1){background:#302418;color:var(--sign)}
+.bit-example code:nth-child(2){background:#182939;color:var(--exponent)}
+.bit-example code:nth-child(3){background:#1b2b1c;color:var(--fraction)}
+.steps{display:grid;gap:8px;margin:16px 0}
+.step{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+.step span:first-child{font-size:13px;color:var(--muted)}
+.step .math{font-size:20px}
+.explore{border:1px solid #3b5745;background:#142018;border-radius:10px;padding:20px;margin:22px 0}
+.explore h3{margin:0 0 4px}
+.controls{display:grid;grid-template-columns:1fr 1.6fr;gap:18px;margin:18px 0}
+.controls label{display:block;font-size:13px;color:var(--muted);font-weight:500}
+.controls input[type=range]{width:100%;accent-color:var(--green);margin:10px 0 0}
+.controls select{width:100%;background:#0b0e13;color:var(--fg);border:1px solid #3d5244;padding:9px 12px;margin:6px 0;border-radius:5px;font:inherit}
+.readouts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.readout{padding:13px 10px;background:#0d1712;border:1px solid #354739;border-radius:6px}
+.readout span{display:block;font-size:12px;color:var(--muted)}
+.readout output{display:block;font:clamp(15px,2.2vw,20px)/1.4 ui-monospace,monospace;overflow-wrap:anywhere;color:var(--green);margin-top:5px}
+.refs{font-size:14px}
+.refs a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.next{border-left:2px solid var(--green);background:var(--panel);padding:16px 20px;margin-top:24px}
+.next h3{margin:0 0 5px}
+.next p{margin:0}
+@media(max-width:850px){.reader{grid-template-columns:1fr;gap:24px}.contents{position:static;display:flex;flex-wrap:wrap;gap:8px 16px;border:0;border-bottom:1px solid var(--line);padding:0 0 16px}.contents h2{width:100%;margin:0}.contents a{margin:0}.chapter-head{padding:30px 0 25px}}
+@media(max-width:520px){.symbols,.formula-grid,.controls{grid-template-columns:1fr}.figure{padding:14px}.binlabel{font-size:10px}.axis .bin:first-child .binlabel{font-size:9px}.step{grid-template-columns:1fr;gap:3px}.readouts{grid-template-columns:1fr}.readout{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.readout output{margin:0}.spacing-values strong{font-size:15px}.spacing-values span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><nav class="wrap" aria-label="Main navigation"><a class="brand" href="../index.html">Harshan<span style="color:var(--green)">.</span></a><div class="navlinks"><a href="../research.html">Research</a><a href="../projects.html">Projects</a><a href="../benchmarks.html">Benchmarks</a><a href="./" style="color:var(--green)" aria-current="location">Knowledge Reservoir</a></div></nav></header>
+<main class="wrap">
+<div class="chapter-head">
+<a class="back" href="./">← Knowledge Reservoir</a>
+<h1>Real Number Representation<br> in Hardware</h1>
+<p class="lead">How a finite number of bits approximates the real number system, and why the same idea leads to FP32, FP16 and BF16.</p>
+</div>
+<div class="reader">
+<aside class="contents" aria-label="Chapter contents">
+<h2>In this chapter</h2>
+<a href="#ideas">The two fundamental ideas</a>
+<a href="#function">The representation function</a>
+<a href="#formats">FP32, FP16 and BF16</a>
+<a href="#example">Encoding 13.25 in FP32</a>
+<a href="#range">Range and precision</a>
+<a href="#special">Special representations</a>
+<a href="#references">References</a>
+</aside>
+<article class="chapter">
+<section id="ideas">
+<h2>The two fundamental ideas</h2>
+<p>There are infinitely many real numbers between any two distinct real numbers. An <span class="math">N</span>-bit representation has only <span class="math">2<sup>N</sup></span> bit patterns. We must therefore choose a finite set of representable values, balancing precision and dynamic range.</p>
+<h3>1. Distribute numbers according to magnitude</h3>
+<p>Consider a magnitude interval <span class="math">[x<sub>1</sub>, x<sub>2</sub>]</span> with uniform spacing <span class="math">Δx</span> between adjacent representable numbers. Its <strong>normalized spacing</strong> is the increment relative to the width of the interval:</p>
+<div class="equation"><span>r =</span><span class="frac"><span>Δx</span><span>|x<sub>2</sub> − x<sub>1</sub>|</span></span></div>
+<p>Rather than choosing the same absolute increment everywhere, floating point uses smaller increments for small magnitudes and larger increments for large magnitudes. Within each normal binary exponent interval <span class="math">[2<sup>M</sup>, 2<sup>M+1</sup>)</span> the positive values are uniformly spaced; across intervals, the spacing doubles.</p>
+<figure class="figure">
+<h3>Equal number of increments, increasing interval width</h3>
+<div role="img" aria-label="Linear number line from 0.5 to 4, with four equally spaced increments in each of the intervals 0.5 to 1, 1 to 2, and 2 to 4. The interval widths and spacing double.">
+<div class="axis">
+<div class="bin"><span class="binlabel">M = −1</span><i class="tick" style="left:0"></i><i class="tick" style="left:25%"></i><i class="tick" style="left:50%"></i><i class="tick" style="left:75%"></i><span class="edge">0.5</span></div>
+<div class="bin"><span class="binlabel">M = 0</span><i class="tick" style="left:0"></i><i class="tick" style="left:25%"></i><i class="tick" style="left:50%"></i><i class="tick" style="left:75%"></i><span class="edge">1</span></div>
+<div class="bin"><span class="binlabel">M = 1</span><i class="tick" style="left:0"></i><i class="tick" style="left:25%"></i><i class="tick" style="left:50%"></i><i class="tick" style="left:75%"></i><i class="tick" style="left:100%"></i><span class="edge">2</span><span class="edge end">4</span></div>
+</div>
+<div class="spacing-values"><div><strong class="fraction">0.125</strong><span>Δx · [0.5, 1)</span></div><div><strong class="exponent">0.25</strong><span>Δx · [1, 2)</span></div><div><strong class="sign">0.5</strong><span>Δx · [2, 4)</span></div></div>
+</div>
+<figcaption>Illustration with two fraction bits (m = 2). Each interval has four increments from its lower boundary to the next power of two. The normalized spacing is 1/4 everywhere in these intervals.</figcaption>
+</figure>
+<p>Absolute spacing grows with magnitude, but normalized spacing is constant across normal exponent intervals. Relative spacing <span class="math">Δx/|x|</span> is approximately uniform, varying by a factor of two within each interval.</p>
+<h3>2. Separate significant digits from magnitude</h3>
+<p>In decimal scientific notation, any nonzero real value can be expressed using a sign, significand and integer exponent:</p>
+<div class="equation compact"><span>x = ± a × 10<sup>n</sup></span><span style="font-size:.8em;color:var(--muted)">, &nbsp;1 ≤ a &lt; 10</span></div>
+<div class="formula-grid"><div class="equation compact">12,500 = 1.25 × 10<sup>4</sup></div><div class="equation compact">0.00125 = 1.25 × 10<sup>−3</sup></div></div>
+<p>The same significand, 1.25, describes both numbers. Only the exponent changes. Binary scientific notation works in the same way:</p>
+<div class="equation"><span>x = ± (1.abc… )<sub>2</sub> × 2<sup>M</sup></span></div>
+<p>Every nonzero normalized binary value begins with a 1. Therefore this leading 1 can be <strong>implicit</strong>, rather than stored in a bit. Only a finite number of fractional digits is stored; values that do not fit exactly must be rounded.</p>
+</section>
+<section id="function">
+<h2>The representation function</h2>
+<p>Both ideas are captured by a single expression for a <strong>finite normal floating-point value</strong>:</p>
+<div class="equation emph"><span>x = <span class="sign">(−1)<sup>s</sup></span> ×</span><span class="fraction">(1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span>)</span><span>× <span class="exponent">2<sup>M</sup></span></span></div>
+<dl class="symbols">
+<div><dt class="sign">s</dt><dd>Sign bit: 0 positive, 1 negative</dd></div>
+<div><dt class="fraction">f</dt><dd>Unsigned integer encoded in the fraction field, 0 to 2<sup>m</sup> − 1</dd></div>
+<div><dt>m</dt><dd>Number of stored fraction bits</dd></div>
+<div><dt class="exponent">M</dt><dd>Unbiased exponent (magnitude)</dd></div>
+</dl>
+<p>For example, the fraction bits <span class="math">101</span> encode <span class="math">f=5</span> and <span class="math">m=3</span>. The significand is <span class="math">1+5/8=1.625=1.101<sub>2</sub></span>.</p>
+<h3>How idea 1 appears: the spacing between values</h3>
+<p>At a fixed exponent, incrementing the fraction integer by one gives the next representable positive normal value within the interval (or at its upper boundary if that boundary is representable).</p>
+<div class="equation compact"> <span>Δx =</span><span>(1 + <span class="frac"><span>f + 1</span><span>2<sup>m</sup></span></span>)2<sup>M</sup></span><span>−</span><span>(1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span>)2<sup>M</sup></span></div>
+<div class="equation emph">Δx = 2<sup>M−m</sup></div>
+<p>The width of a normal magnitude interval from 2<sup>M</sup> to 2<sup>M+1</sup> is 2<sup>M</sup>. Its normalized spacing is therefore independent of M:</p>
+<div class="equation"><span class="frac"><span>Δx</span><span>|x<sub>2</sub>−x<sub>1</sub>|</span></span> = <span class="frac"><span>2<sup>M−m</sup></span><span>2<sup>M</sup></span></span> = 2<sup>−m</sup></div>
+<p>There are 2<sup>m</sup> normal positive values in each half-open interval. At powers of two the spacing to the preceding value can be different from the spacing to the following value; the formula describes spacing within the current interval.</p>
+<h3>How idea 2 appears: magnitude and precision</h3>
+<div class="formula-grid">
+<div class="equation"><span class="fraction">1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span></span></div>
+<div class="equation"><span class="exponent">2<sup>M</sup></span></div>
+</div>
+<div class="formula-grid"><p><strong class="fraction">Significand</strong><br>Places a value within a magnitude interval. More fraction bits mean finer resolution.</p><p><strong class="exponent">Magnitude</strong><br>Scales the interval by a power of two. More exponent bits provide a wider dynamic range.</p></div>
+<p>For a format with <span class="math">e</span> exponent bits and <span class="math">m</span> fraction bits, the total width is <span class="math">N=1+e+m</span>. Hardware stores the exponent as an unsigned integer <span class="math">E</span>, with a bias <span class="math">B=2<sup>e−1</sup>−1</span> for the formats below. The unbiased exponent is <span class="math">M=E−B</span>.</p>
+<div class="equation compact">x = (−1)<sup>s</sup> (1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span>) 2<sup>E−B</sup></div>
+</section>
+<section id="formats">
+<h2>FP32, FP16 and BF16</h2>
+<p>All three share the same structure but allocate their bits differently. FP32 and FP16 are IEEE 754 binary32 and binary16 formats; BF16 is a separate 16-bit binary floating-point format that uses an FP32-width exponent.</p>
+<figure class="figure">
+<h3>Bit fields and actual storage width</h3>
+<div class="legend"><span><b style="background:var(--sign)"></b>Sign</span><span><b style="background:var(--exponent)"></b>Exponent</span><span><b style="background:var(--fraction)"></b>Fraction</span></div>
+<div class="bar-scroll">
+<div class="bit-row"><div class="bit-info"><strong>FP32</strong><span>32 bits · bias 127</span></div><div class="bitbar" role="img" aria-label="FP32: sign 31, exponent bits 30 to 23, fraction bits 22 to 0"><div class="field s">S</div><div class="field e" style="grid-column:span 8">8 bits</div><div class="field f" style="grid-column:span 23">23 bits</div></div><div class="field-label">S[31] &nbsp; E[30:23] &nbsp; F[22:0]</div></div>
+<div class="bit-row"><div class="bit-info"><strong>FP16</strong><span>16 bits · bias 15</span></div><div class="bitbar half" role="img" aria-label="FP16: sign 15, exponent bits 14 to 10, fraction bits 9 to 0"><div class="field s">S</div><div class="field e" style="grid-column:span 5">5 bits</div><div class="field f" style="grid-column:span 10">10 bits</div></div><div class="field-label">S[15] &nbsp; E[14:10] &nbsp; F[9:0]</div></div>
+<div class="bit-row"><div class="bit-info"><strong>BF16</strong><span>16 bits · bias 127</span></div><div class="bitbar half" role="img" aria-label="BF16: sign 15, exponent bits 14 to 7, fraction bits 6 to 0"><div class="field s">S</div><div class="field e" style="grid-column:span 8">8 bits</div><div class="field f" style="grid-column:span 7">7 bits</div></div><div class="field-label">S[15] &nbsp; E[14:7] &nbsp; F[6:0]</div></div>
+</div>
+<figcaption>Bit 0 is the least significant bit. The fraction field is F, E is the stored exponent, and S is the sign. The bars use a shared width scale.</figcaption>
+</figure>
+<div class="table-scroll"><table><thead><tr><th>Property</th><th>FP32</th><th>FP16</th><th>BF16</th></tr></thead><tbody>
+<tr><th scope="row">Sign bits</th><td>1</td><td>1</td><td>1</td></tr>
+<tr><th scope="row">Exponent bits (e)</th><td>8</td><td>5</td><td>8</td></tr>
+<tr><th scope="row">Fraction bits (m)</th><td>23</td><td>10</td><td>7</td></tr>
+<tr><th scope="row">Significand precision (m + 1)</th><td>24 bits</td><td>11 bits</td><td>8 bits</td></tr>
+<tr><th scope="row">Exponent bias (B)</th><td>127</td><td>15</td><td>127</td></tr>
+<tr><th scope="row">Normal exponent range (M)</th><td>−126 to 127</td><td>−14 to 15</td><td>−126 to 127</td></tr>
+<tr><th scope="row">Storage</th><td>4 bytes</td><td>2 bytes</td><td>2 bytes</td></tr>
+</tbody></table></div>
+<p><strong>FP32:</strong> wide dynamic range and finer precision. <strong>FP16:</strong> half the storage, trading off both range and precision. <strong>BF16:</strong> half the storage, preserving the FP32 normal exponent range but sacrificing more precision.</p>
+</section>
+<section id="example">
+<h2>Encoding 13.25 in FP32</h2>
+<p>The real number 13.25 is exactly representable in FP32. Convert it to binary, normalize it, and then encode each of its fields.</p>
+<div class="steps">
+<div class="step"><span>Binary conversion</span><span class="math">13.25<sub>10</sub> = 1101.01<sub>2</sub></span></div>
+<div class="step"><span>Normalized form</span><span class="math">1.10101<sub>2</sub> × 2<sup>3</sup></span></div>
+<div class="step"><span class="sign">Sign</span><span class="math">s = 0</span></div>
+<div class="step"><span class="exponent">Exponent</span><span class="math">E = 3 + 127 = 130 = 10000010<sub>2</sub></span></div>
+<div class="step"><span class="fraction">Fraction</span><span class="math">f = 10101<sub>2</sub> × 2<sup>18</sup> = 5,505,024</span></div>
+</div>
+<figure class="figure">
+<h3>Stored 32-bit word</h3>
+<div class="bar-scroll"><div class="bit-example" role="img" aria-label="Zero sign, exponent one zero zero zero zero zero one zero, fraction one zero one zero one followed by eighteen zero bits"><code>0</code><code>10000010</code><code>10101000000000000000000</code></div></div>
+<p style="color:var(--fg);font:20px ui-monospace,monospace;margin:14px 0 0">0x41540000</p>
+<figcaption>Dropping the implicit leading 1 gives the 23-bit fraction field (10101 followed by 18 zeros).</figcaption>
+</figure>
+<div class="equation compact">x = (1 + <span class="frac"><span>5,505,024</span><span>2<sup>23</sup></span></span>) × 2<sup>3</sup> = 13.25</div>
+</section>
+<section id="range">
+<h2>Range and precision</h2>
+<p>Within any normal magnitude interval the increment is <span class="math">2<sup>M−m</sup></span>. Try changing the representation or exponent to see the effect on spacing.</p>
+<div class="explore">
+<h3>Floating-point spacing explorer</h3>
+<div class="controls"><label>Format<select id="format"><option value="fp32">FP32 (m = 23)</option><option value="fp16">FP16 (m = 10)</option><option value="bf16">BF16 (m = 7)</option></select></label><label>Unbiased exponent M: <output id="expLabel" for="exponent">0</output><input type="range" id="exponent" min="-126" max="127" value="0" step="1"></label></div>
+<div class="readouts" aria-live="polite">
+<div class="readout"><span>Interval [2<sup>M</sup>, 2<sup>M+1</sup>)</span><output id="interval">[1, 2)</output></div>
+<div class="readout"><span>Spacing Δx</span><output id="spacing">1.192e−7</output></div>
+<div class="readout"><span>Representable normal values</span><output id="count">8,388,608</output></div>
+</div>
+<p class="small" id="exploreNote">The interval's upper endpoint is excluded. It is not necessarily representable in the selected format.</p>
+</div>
+<div class="table-scroll"><table><thead><tr><th>Property</th><th>FP32</th><th>FP16</th><th>BF16</th></tr></thead><tbody>
+<tr><th scope="row">Largest finite positive</th><td>3.40282 × 10<sup>38</sup></td><td>65,504</td><td>3.38953 × 10<sup>38</sup></td></tr>
+<tr><th scope="row">Smallest positive normal</th><td>1.17549 × 10<sup>−38</sup></td><td>6.10352 × 10<sup>−5</sup></td><td>1.17549 × 10<sup>−38</sup></td></tr>
+<tr><th scope="row">Smallest positive subnormal</th><td>1.40130 × 10<sup>−45</sup></td><td>5.96046 × 10<sup>−8</sup></td><td>9.18355 × 10<sup>−41</sup></td></tr>
+<tr><th scope="row">Δx in [1, 2)</th><td>2<sup>−23</sup></td><td>2<sup>−10</sup></td><td>2<sup>−7</sup></td></tr>
+<tr><th scope="row">Normalized spacing</th><td>0.000000119209</td><td>0.0009765625</td><td>0.0078125</td></tr>
+</tbody></table></div>
+<p>For FP32 in [2<sup>23</sup>, 2<sup>24</sup>), Δx = 1. In [2<sup>24</sup>, 2<sup>25</sup>), Δx = 2. Hence 16,777,216 (2<sup>24</sup>) is representable, but 16,777,217 is not. FP32 exactly represents all integers up to that boundary, not all consecutive integers beyond it.</p>
+</section>
+<section id="special">
+<h2>Special representations</h2>
+<p>The normalized formula applies only when the stored exponent satisfies <span class="math">0 &lt; E &lt; 2<sup>e</sup>−1</span>. The extreme exponent encodings have special meanings:</p>
+<div class="table-scroll"><table><thead><tr><th>Stored exponent</th><th>Fraction</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>E = 0</td><td>f = 0</td><td>Signed zero</td></tr>
+<tr><td>E = 0</td><td>f ≠ 0</td><td>Subnormal</td></tr>
+<tr><td>0 &lt; E &lt; 2<sup>e</sup> − 1</td><td>Any</td><td>Normal</td></tr>
+<tr><td>E = 2<sup>e</sup> − 1</td><td>f = 0</td><td>Signed infinity</td></tr>
+<tr><td>E = 2<sup>e</sup> − 1</td><td>f ≠ 0</td><td>NaN</td></tr>
+</tbody></table></div>
+<p>Subnormal numbers use a leading 0 rather than the implicit leading 1 and keep the exponent at its minimum normal value, <span class="math">1−B</span>. This creates a gradual transition to zero, with constant absolute spacing and decreasing relative precision.</p>
+<div class="equation compact">x = (−1)<sup>s</sup> × <span class="frac"><span>f</span><span>2<sup>m</sup></span></span> × 2<sup>1−B</sup></div>
+<p>BF16 values in the table describe the encoding when subnormals are supported. Some hardware implementations flush subnormals to zero, so arithmetic behavior must be checked separately from the format.</p>
+<div class="next"><h3>Next: floating-point arithmetic in hardware</h3><p>We will build upon these equations to derive datapaths for multiplication, addition, normalization and rounding, before examining the optimizations implemented in our CCS numerical engine.</p></div>
+</section>
+<section id="references" class="refs">
+<h2>References</h2><ol>
+<li><a href="https://docs.oracle.com/cd/E19957-01/806-3568/ncg_math.html">Oracle Numerical Computation Guide — IEEE Arithmetic</a> (normal and subnormal decoding; FP32 bit layout).</li>
+<li><a href="https://docs.riscv.org/reference/isa/extensions/bf16min/_attachments/riscv-bfloat16.pdf">RISC-V BF16 Extensions specification</a> (FP16, FP32 and BF16 format definitions).</li>
+<li><a href="https://docs.amd.com/r/en-US/xapp1406-aie-ml-fp-computation/Floating-Point-Numerical-Formats">AMD Floating-Point Numerical Formats</a> (BF16 and implementation-dependent subnormal handling).</li>
+</ol>
+</section>
+</article>
+</div>
+<footer><span>Knowledge Reservoir · Universal Computing</span><a href="./">Back to learning workspace ↗</a></footer>
+</main>
+<script>
+'use strict';
+const formats={fp32:{m:23,min:-126,max:127},fp16:{m:10,min:-14,max:15},bf16:{m:7,min:-126,max:127}};
+const format=document.getElementById('format'),exp=document.getElementById('exponent');
+const pretty=n=>n>=0.001&&n<1e6?Number(n.toPrecision(7)).toString():n.toExponential(6).replace('e-','e−');
+function update(){
+ const {m,min,max}=formats[format.value];
+ const M=Math.min(max,Math.max(min,Number(exp.value)));
+ exp.min=min; exp.max=max; exp.value=M;
+ document.getElementById('expLabel').value=M;
+ document.getElementById('interval').value='['+pretty(2**M)+', '+pretty(2**(M+1))+')';
+ document.getElementById('spacing').value=pretty(2**(M-m));
+ document.getElementById('count').value=(2**m).toLocaleString('en-US');
+ document.getElementById('exploreNote').textContent=M===max?'Largest normal exponent interval; the excluded upper endpoint 2^(M+1) is outside the finite range.':'Each interval contains 2^m normal values. Its upper endpoint is excluded.';
+}
+format.addEventListener('change',update);exp.addEventListener('input',update);update();
+</script>
+</body>
+</html>
