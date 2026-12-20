@@ -67,7 +67,7 @@ tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-chi
 .bit-info strong{font-size:18px}
 .bit-info span{font:12px ui-monospace,monospace;color:var(--muted)}
 .bitbar{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;max-width:740px}
-.bitbar.half{width:50%;min-width:0;grid-template-columns:repeat(16,minmax(0,1fr))}
+.bitbar.half{width:min(50%,370px);min-width:0;grid-template-columns:repeat(16,minmax(0,1fr))}
 .field{height:40px;border-radius:4px;display:grid;place-items:center;font:600 13px ui-monospace,monospace;white-space:nowrap}
 .field.s{background:#e9bb86;color:#332112;grid-column:span 1}
 .field.e{background:#8ebdf5;color:#142536}
@@ -239,7 +239,7 @@ tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-chi
 <tr><th scope="row">Δx in [1, 2)</th><td>2<sup>−23</sup></td><td>2<sup>−10</sup></td><td>2<sup>−7</sup></td></tr>
 <tr><th scope="row">Normalized spacing</th><td>0.000000119209</td><td>0.0009765625</td><td>0.0078125</td></tr>
 </tbody></table></div>
-<p>For FP32 in [2<sup>23</sup>, 2<sup>24</sup>), Δx = 1. In [2<sup>24</sup>, 2<sup>25</sup>), Δx = 2. Hence 16,777,216 (2<sup>24</sup>) is representable, but 16,777,217 is not. FP32 exactly represents all integers up to that boundary, not all consecutive integers beyond it.</p>
+<p>For FP32 in [2<sup>23</sup>, 2<sup>24</sup>), Δx = 1. In [2<sup>24</sup>, 2<sup>25</sup>), Δx = 2. Hence 16,777,216 (2<sup>24</sup>) is representable, but 16,777,217 is not. FP32 exactly represents all integers whose absolute value is at most that boundary, not all consecutive integers beyond it.</p>
 </section>
 <section id="special">
 <h2>Special representations</h2>
