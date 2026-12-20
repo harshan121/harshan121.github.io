@@ -100,6 +100,7 @@ tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-chi
 @media(max-width:850px){.reader{grid-template-columns:1fr;gap:24px}.contents{position:static;display:flex;flex-wrap:wrap;gap:8px 16px;border:0;border-bottom:1px solid var(--line);padding:0 0 16px}.contents h2{width:100%;margin:0}.contents a{margin:0}.chapter-head{padding:30px 0 25px}}
 @media(max-width:520px){.symbols,.formula-grid,.controls{grid-template-columns:1fr}.figure{padding:14px}.binlabel{font-size:10px}.axis .bin:first-child .binlabel{font-size:9px}.step{grid-template-columns:1fr;gap:3px}.readouts{grid-template-columns:1fr}.readout{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.readout output{margin:0}.spacing-values strong{font-size:15px}.spacing-values span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.bias-figure{overflow:auto}.bias-shift{display:grid;grid-template-columns:104px repeat(5,minmax(82px,1fr));gap:7px;min-width:570px;align-items:stretch}.bias-rowlabel{font-size:12px;color:var(--muted);align-self:center;font-weight:600}.bias-cell{background:#192733;border:1px solid #456581;border-radius:6px;min-height:67px;padding:8px 4px;display:grid;place-items:center;align-content:center;gap:3px;color:var(--exponent)}.bias-cell strong{font:600 19px ui-monospace,monospace;color:inherit}.bias-cell small{font:11px/1.3 ui-monospace,monospace;color:var(--muted);text-align:center;white-space:nowrap}.bias-cell.encoded{background:#21364a}.bias-cell.reserved{background:#202022;border-color:#494144;color:#e9bb86}.bias-arrow{display:flex;justify-content:center;align-items:center;gap:5px;color:var(--exponent);font-size:18px;padding:3px 0}.bias-arrow span{font:11px ui-monospace,monospace;color:var(--muted)}.bias-figure figcaption{min-width:0}.bias-figure figcaption strong{color:var(--fg)}@media(max-width:650px){.bias-shift{grid-template-columns:90px repeat(5,minmax(82px,1fr));min-width:540px}}
 </style>
 </head>
 <body>
@@ -173,8 +174,37 @@ tbody th{font-weight:500;color:var(--muted)}td{color:var(--fg)}tbody tr:last-chi
 <div class="equation"><span class="fraction">1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span></span></div>
 <div class="equation"><span class="exponent">2<sup>M</sup></span></div>
 </div>
-<div class="formula-grid"><p><strong class="fraction">Significand</strong><br>Places a value within a magnitude interval. More fraction bits mean finer resolution.</p><p><strong class="exponent">Magnitude</strong><br>Scales the interval by a power of two. More exponent bits provide a wider dynamic range.</p></div>
-<p>For a format with <span class="math">e</span> exponent bits and <span class="math">m</span> fraction bits, the total width is <span class="math">N=1+e+m</span>. Hardware stores the exponent as an unsigned integer <span class="math">E</span>, with a bias <span class="math">B=2<sup>e−1</sup>−1</span> for the formats below. The unbiased exponent is <span class="math">M=E−B</span>.</p>
+<div class="formula-grid">
+<p><strong class="fraction">Precision — fraction width m</strong><br>The fraction field has m bits and can encode 2<sup>m</sup> different values of f. Increasing m by one doubles the number of representable values in the same interval and halves the spacing Δx.</p>
+<p><strong class="exponent">Magnitude — exponent M</strong><br>The exponent selects the magnitude interval. Increasing M by one doubles both its width and the spacing. Increasing the number of exponent bits e extends the range of available M values, allowing much smaller and much larger magnitudes.</p>
+</div>
+<p>Together, these two fields construct the original interval and determine the representable grid within it. For positive normal values:</p>
+<div class="equation compact"><span>[x<sub>1</sub>, x<sub>2</sub>) = [2<sup>M</sup>, 2<sup>M+1</sup>)</span> &nbsp; · &nbsp; <span>Δx = <span class="frac"><span>x<sub>2</sub> − x<sub>1</sub></span><span>2<sup>m</sup></span></span> = 2<sup>M−m</sup></span></div>
+<p><strong>M determines the interval; m determines its resolution.</strong> The sign bit mirrors the same representation onto the negative number axis.</p>
+<h3>Storing the exponent: bias</h3>
+<p>For a format with <span class="math">e</span> exponent bits and <span class="math">m</span> fraction bits, the total width is <span class="math">N=1+e+m</span>. The exponent M can be negative, but hardware stores its encoded value E as an unsigned integer. A constant bias <span class="math">B=2<sup>e−1</sup>−1</span> shifts the exponent before storage.</p>
+<div class="formula-grid"><div class="equation compact">E = M + B</div><div class="equation compact">M = E − B</div></div>
+<figure class="figure bias-figure">
+<h3>FP32 · 8 exponent bits · bias = 127</h3>
+<div class="bias-shift">
+<div class="bias-rowlabel">Unbiased M</div>
+<div class="bias-cell reserved"><strong>−127</strong><small>Reserved*</small></div>
+<div class="bias-cell"><strong>−126</strong><small>Min normal</small></div>
+<div class="bias-cell"><strong>0</strong><small>Unity scale</small></div>
+<div class="bias-cell"><strong>127</strong><small>Max normal</small></div>
+<div class="bias-cell reserved"><strong>128</strong><small>Reserved*</small></div>
+<div class="bias-rowlabel">Encode</div>
+<div class="bias-arrow">↓<span>+127</span></div><div class="bias-arrow">↓<span>+127</span></div><div class="bias-arrow">↓<span>+127</span></div><div class="bias-arrow">↓<span>+127</span></div><div class="bias-arrow">↓<span>+127</span></div>
+<div class="bias-rowlabel">Stored E</div>
+<div class="bias-cell reserved"><strong>0</strong><small>00000000</small></div>
+<div class="bias-cell encoded"><strong>1</strong><small>00000001</small></div>
+<div class="bias-cell encoded"><strong>127</strong><small>01111111</small></div>
+<div class="bias-cell encoded"><strong>254</strong><small>11111110</small></div>
+<div class="bias-cell reserved"><strong>255</strong><small>11111111</small></div>
+</div>
+<figcaption>*Applying the bias algebraically maps −127…127 to 0…254. However, the actual FP32 <strong>normal</strong> exponent range is −126…127, encoded as 1…254. Stored exponent 0 is reserved for zero and subnormals; 255 is reserved for infinity and NaN. The hypothetical −127 and 128 labels are not normal exponents. The diagram shows selected values, not equally spaced exponents.</figcaption>
+</figure>
+<p>Substituting the decoded exponent into the representation function gives the complete formula for finite normal values:</p>
 <div class="equation compact">x = (−1)<sup>s</sup> (1 + <span class="frac"><span>f</span><span>2<sup>m</sup></span></span>) 2<sup>E−B</sup></div>
 </section>
 <section id="formats">
